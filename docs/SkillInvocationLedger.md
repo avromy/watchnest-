@@ -1,3 +1,7 @@
+# December 1 · cleanup proof decision
+
+Supabase provider reference and cost-control review, scheduled execution receipt readback, GitHub and all four deployment identities reconciled. Scheduled list PASS. Unattended deletion UNVERIFIED. Existing CI and visual gates retained.
+
 # Current · Builder 3 authenticated QA
 
 | Capability | Trigger and action | Evidence | Result for this scope |

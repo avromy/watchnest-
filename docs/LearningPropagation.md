@@ -1,3 +1,7 @@
+# December 1 · cleanup proof decision
+
+A successful scheduled inventory read demonstrates read access only. Require an actual authorized target or a provider-enforced expiry before certifying unattended teardown. Keep the interactive release decision separate from the scheduled receipt.
+
 # Current · interrupted pilot and release QA calibration
 
 PROJECT / PROCESS. Keep a cleanup-only scheduled response separate from the interactive Builder. The former can correctly find no matching branch while the latter still owes the Founder a substantive outcome. Publish the case-sensitive provider identity or a precreation checkpoint before starting asynchronous work. A same-thread immediate run proves dispatch, not unattended teardown or branch billing. Treat inventory, attributable invoices, visual packets, hosted Auth and physical results as distinct evidence. Retire a bounded cleanup schedule after its window and exact negative provider readback. The original reporting failure and scope-specific evidence are retained in [the pilot recovery](builder-3/AutonomousQA.md).

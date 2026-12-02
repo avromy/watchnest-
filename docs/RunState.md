@@ -1,3 +1,7 @@
+# December 1 · cleanup proof decision
+
+December 1, New York. WN-SCHED-20261125-B completed and its one-time schedule is disabled. It listed zero development branches and never called delete. No existing disposable target has explicit deletion authority. The published Supabase create request has no expiry parameter. Its optional one-hour soft delete requires an existing ID and enabled soft deletion. PR-close cleanup cannot supply a deadline for open PR49. No new inventory probe, creation, deletion or paid pilot was performed. The fresh approval remains conditional and unused in the recovered record. Its 24-hour clock starts at provisioning. Prior pilot billing remains unattributed. See [release recovery](builder-3/AutonomousQA.md) for the pending decision and exact release gates.
+
 # Current · November 25, 2026 · Builder 3 recovered, release held
 
 Start at [Autonomous QA and release recovery](builder-3/AutonomousQA.md). Frozen application d59712271e059e5ea41580b3bb62d1687cfd6c26, source 3eca3fa55518e3fe93560aaa8a3678a7d4789ae8, migration tree 3975015a2c78f87cfc8caf17df1a56e01ec9f393. Test-only head 2336393 passed CI183 (430 unit/database, 113 browser) and isolated Auth run 7 (8 groups and teardown). Five independent jurors passed repaired synthetic visuals after the prior unanimous HOLD. Stage dpl_AX76pTDgLryAfW9gMPLHj8o3cA3a is READY. All three production aliases serve old77 / dpl_GiRnmGhHRYnnq16jHEUGyxtjRNac.

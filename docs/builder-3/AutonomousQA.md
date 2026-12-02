@@ -1,3 +1,11 @@
+# December 1 · cleanup proof decision
+
+December 1, New York. WN-SCHED-20261125-B completed and its one-time schedule is disabled. It listed zero development branches and never called delete. No existing disposable target has explicit deletion authority. The published Supabase create request has no expiry parameter. Its optional one-hour soft delete requires an existing ID and enabled soft deletion. PR-close cleanup cannot supply a deadline for open PR49. No new inventory probe, creation, deletion or paid pilot was performed. The fresh approval remains conditional and unused in the recovered record. Its 24-hour clock starts at provisioning. Prior pilot billing remains unattributed.
+
+Decision requested: allow the first actual unattended delete to be demonstrated on the single authorized QA branch itself. Before creation require verified secure QA-only binding, an independent scheduled check at +1 hour and retry at +2 hours, each pinned to a unique name, parent, creation window, nondefault/nonpersistent status and separate child ref. Record provider-returned branch ID privately immediately and require an exact match before deletion. End QA and delete immediately when done, even if tests are incomplete. Verify disappearance and check billable compute separately. On failure or ambiguity stop QA, alert the Founder immediately and use provider dashboard cleanup only for the confirmed child. Never replace the branch. Basic compute starts at $0.01344/hour ($0.32256 for 24 hours), plus usage and applicable taxes. $2 is the authorized ceiling, not a provider-enforced maximum. Failed teardown can extend charges. No further authority assumed.
+
+Candidate d597122 remains staged, all three canonical aliases serve 77a5017. CI183, Auth 7 and five scoped visual verdicts are retained. Managed hosted and production-specific acceptance precede physical iPad/phone safety qualification. Preserve Ari’s stop and guarded rollback. Hold merge, promotion and phase 2.
+
 # November 25, 2026 · ordinary authentication and release checkpoint
 
 ## Current release boundary
