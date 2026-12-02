@@ -14,6 +14,7 @@ export default defineConfig([
   },
   globalIgnores([
     ".next/**",
+    ".watchnest-fixtures/**",
     "node_modules/**",
     "playwright-report/**",
     "test-results/**",
