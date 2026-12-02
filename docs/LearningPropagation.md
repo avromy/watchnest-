@@ -1,3 +1,7 @@
+# December 2 family release
+
+Project regression: distinguish an expired timer from a deliberate Parent stop even when the compatibility row has an expired deadline. Test direct timer removal, separate Allow access and child reconnection. Preserve fixture role switching outside the application authentication boundary. [Current evidence, limits and next action](builder-3/FamilyRelease.md).
+
 # Hosted gate matrix and verified QA destination
 
 Split audited profile recovery from password recovery. Require SMTP only for email assertions. Prepare the empty scoped destination and confirm its immutable ID, scope and hidden-value control before asking for a branch-only transfer.

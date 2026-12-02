@@ -1,3 +1,7 @@
+# December 2 family release
+
+Freeze 4906b706, CI186 and Auth10 passed. All three family aliases serve old77. Hosted positive authentication and physical safety remain open. [Current evidence, limits and next action](builder-3/FamilyRelease.md).
+
 # Hosted gate matrix and verified QA destination
 
 Independent security scope review of d597122 (auth_scope_review). The earlier mail prerequisite was too broad. The live security disposition in docs/IndependentSecurityResume-20260930.md lines 12 and 75 retains live Auth, recovery and revocation. A provider-confirmed synthetic identity is permitted as setup (AutonomousQA). It must then sign in normally. External email delivery is separable for execution and remains open for final recovery acceptance. The empty QA Vercel destination is ready. See [matrix and exact Owner action](builder-3/AutonomousQA.md).

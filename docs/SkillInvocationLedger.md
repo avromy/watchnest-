@@ -1,3 +1,7 @@
+# December 2 family release
+
+Timer/fixture source review, optically independent five-reader scoped timer review, phase-1 provider migration readback, exact deployment inspection and recovery receipts are recorded. Founder Ready and full deployed/device acceptance remain held. [Current evidence, limits and next action](builder-3/FamilyRelease.md).
+
 # Hosted gate matrix and verified QA destination
 
 Independent read-only auth_scope_review inspected current governance, security disposition and source. Managed email remains a final delivery gate only. Supabase/Vercel guidance, actual Secret form, stage readback and retained CI/visual evidence are mapped in AutonomousQA. Integrated release HOLD.
