@@ -87,6 +87,82 @@ test("custom one-minute grant, validation and explicit daily mode", async ({
   await expect(card).toContainText("Unused time doesn’t carry over");
 });
 
+for (const mode of ["once", "daily"] as const) {
+  test(`Parent can turn off an exhausted ${mode} limit without opening the editor or adding time`, async ({ page }) => {
+    const changes = await fixture(page, "parent");
+    await page.route("**/api/parent/session-status", route => {
+      const now = new Date().toISOString();
+      return route.fulfill({
+        json: {
+          serverNow: now,
+          profiles: dashboard.profiles.map(profile => ({
+            ...profile,
+            devices: [],
+            access: {
+              enabled: true, allowed: false, state: "expired", mode,
+              revision: 1, serverNow: now, expiresAt: now, remainingSeconds: 0,
+              pausedSeconds: null, limitDisabled: false, dailyStarted: mode === "daily",
+              dailyAllowanceMinutes: mode === "daily" ? 5 : null,
+              resetAt: mode === "daily" ? nextDailyReset() : null,
+            },
+          })),
+        },
+      });
+    });
+    await page.goto("/parent/controls");
+    const card = page.locator("section.panel").filter({
+      has: page.getByRole("heading", { name: dashboard.profiles[0].display_name, exact: true }),
+    });
+    const label = mode === "daily" ? "Turn off daily allowance" : "Turn off timer";
+    await card.getByRole("button", { name: label, exact: true }).click();
+    await expect.poll(() => changes
+      .filter(change => change.path === "/api/parent/session-timer")
+      .map(change => change.body)
+    ).toEqual([{ profile_id: pid, action: "disable" }]);
+  });
+}
+
+test("turning off a stopped child's timer exposes a separate untimed Allow access", async ({ page }) => {
+  const changes = await fixture(page, "parent");
+  const actions = () => changes
+    .filter(change => change.path === "/api/parent/session-timer")
+    .map(change => change.body);
+  await page.route("**/api/parent/session-status", route => {
+    const now = new Date().toISOString();
+    const off = actions().some(body => body.action === "disable");
+    const stopped = !actions().some(body => body.action === "resume");
+    return route.fulfill({ json: {
+      serverNow: now,
+      profiles: [{
+        ...dashboard.profiles[0],
+        session_duration_minutes: stopped ? (off ? 1 : 5) : null,
+        devices: [],
+        access: {
+          enabled: stopped, allowed: !stopped, state: stopped ? "blocked" : "unlimited",
+          mode: "once", revision: 1 + actions().length, serverNow: now,
+          expiresAt: stopped ? now : null, remainingSeconds: stopped ? 0 : null,
+          pausedSeconds: null, parentBlocked: stopped, limitDisabled: stopped && off,
+        },
+      }],
+    }});
+  });
+  await page.goto("/parent/controls");
+  const card = page.locator("section.panel").filter({
+    has: page.getByRole("heading", { name: dashboard.profiles[0].display_name, exact: true }),
+  });
+  const turnOff = card.getByRole("button", { name: "Turn off timer", exact: true });
+  const allow = card.getByRole("button", { name: "Allow access", exact: true });
+  await expect(allow).toBeDisabled();
+  await turnOff.click();
+  await expect(allow).toBeEnabled({ timeout: 10_000 });
+  await expect(card.getByText("Stopped by Parent", {exact: true})).toBeVisible();
+  await expect(turnOff).toHaveCount(0);
+  await expect(card.getByText("Give Time · one-time session", { exact: true })).toHaveCount(0);
+  await allow.click();
+  await expect(card.getByText("No session timer", {exact: true})).toBeVisible({timeout: 10_000});
+  expect(actions()).toEqual([{ profile_id: pid, action: "disable" }, { profile_id: pid, action: "resume" }]);
+});
+
 test("each Parent countdown pairs its deadline with its own server snapshot", async ({
   page,
 }) => {

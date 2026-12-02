@@ -147,10 +147,74 @@ try {
   const remote = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await call("auth/parent", "POST", {action:"login", email, password}, remote);
   assert.equal((await call("session", "GET", undefined, remote)).role, "parent");
-  await call("parent/session-timer", "POST", {profile_id:artist, action:"end"}, remote);
-  assert.equal((await call("child/session-access")).session_access.allowed, false);
+  const remoteControl = (action, minutes) => call("parent/session-timer", "POST", {
+    profile_id: artist, action, duration_minutes: minutes,
+  }, remote);
+  const childAccess = async () => (await call("child/session-access")).session_access;
+
+  // All changes below use ordinary Parent routes against this runner's synthetic family.
+  async function removeLimit(expectedMode, expectedState) {
+    const before = await childAccess();
+    assert.equal(before.mode, expectedMode);
+    assert.equal(before.state, expectedState);
+    await remoteControl("disable");
+    await page.reload();
+    const after = await childAccess();
+    assert.equal(after.allowed, true);
+    assert.equal(after.state, "unlimited");
+    assert.equal(after.mode, "once");
+    assert.equal(after.dailyAllowanceMinutes, null);
+    assert.equal(after.resetAt, null);
+    assert.equal(after.expiresAt, null);
+    assert.ok(after.revision > before.revision);
+    return after;
+  }
+
+  await removeLimit("daily", "active");
+  await remoteControl("start", 5);
+  await removeLimit("once", "active");
+  await remoteControl("start", 10);
+  await remoteControl("pause");
+  await removeLimit("once", "paused");
+
+  for (const mode of ["once", "daily"]) {
+    await remoteControl(mode === "daily" ? "daily" : "start", 1);
+    let started = await childAccess();
+    if (mode === "daily") {
+      // A real 7 AM reset can legitimately renew a one-minute test in progress.
+      const untilReset = Date.parse(started.resetAt) - Date.parse(started.serverNow);
+      if (untilReset <= 65_000) {
+        await delay(untilReset + 1000);
+        started = await childAccess();
+      }
+    }
+    assert.equal(started.state, "active");
+    const timeLeft = Date.parse(started.expiresAt) - Date.parse(started.serverNow);
+    assert.ok(timeLeft > 0 && timeLeft <= 60_000);
+    await delay(timeLeft + 1000);
+    await removeLimit(mode, "expired");
+  }
+
+  await remoteControl("daily", 5);
+  assert.equal((await childAccess()).state, "active");
+  await remoteControl("end");
+  assert.equal((await childAccess()).allowed, false);
+  await remoteControl("disable");
   await page.reload();
   await expect(page.getByText(/Time.s up for now/i)).toBeVisible();
+  const stopped = await childAccess();
+  assert.equal(stopped.parentBlocked, true);
+  assert.equal(stopped.limitDisabled, true);
+  assert.equal(stopped.allowed, false);
+  await page.context().setOffline(true);
+  try {
+    await remoteControl("resume");
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await expect(page.getByText(/Time.s up for now/i)).toBeHidden({timeout: 20_000});
+  assert.equal((await childAccess()).state, "unlimited");
+  console.log("PASS timer removal without adding minutes, exhausted daily and one-time windows, explicit stop and authorized release on reconnect");
   await call("auth/logout", "POST", {}, remote);
   assert.equal((await call("session", "GET", undefined, remote)).role, null);
   await remote.close();

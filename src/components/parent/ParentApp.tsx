@@ -2689,6 +2689,7 @@ function SessionTimerCard({
   const enabled =
     status?.access.enabled ?? profile.session_duration_minutes != null;
   const state = status?.access.state || (!enabled ? "unlimited" : "unknown");
+  const hasTimeLimit = enabled && !status?.access.limitDisabled;
   const revision =
     status?.access.revision ?? profile.session_state_revision ?? 0;
   const distinctDeviceMap = new Map<
@@ -2781,9 +2782,9 @@ function SessionTimerCard({
       {status?.access.mode === "daily" ? (
         <p className={styles.timerMode}>
           Daily Allowance · {status.access.dailyAllowanceMinutes} min daily ·
-          renews at 7 AM
+          renews at 7{"\u00a0"}AM
         </p>
-      ) : enabled ? (
+      ) : hasTimeLimit ? (
         <p className={styles.timerMode}>Give Time · one-time session</p>
       ) : null}
       <div className={styles.timerActions}>
@@ -2909,10 +2910,32 @@ function SessionTimerCard({
             </button>
           </>
         )}
+        {hasTimeLimit && (
+          <button
+            className="button-secondary"
+            disabled={busy || !authoritative}
+            onClick={() => control("disable")}
+          >
+            {status?.access.mode === "daily"
+              ? "Turn off daily allowance"
+              : "Turn off timer"}
+          </button>
+        )}
       </div>
+      {state === "blocked" ? (
+        <p className="muted">
+          {hasTimeLimit
+            ? "Turning off the timer keeps the Parent stop in place. To resume without a timer, turn it off, then choose Allow access."
+            : "The timer is off. Choose Allow access to lift the Parent stop."}
+        </p>
+      ) : status?.access.mode === "daily" ? (
+        <p className="muted">
+          Turning off the daily allowance removes today’s time limit and future renewals.
+        </p>
+      ) : null}
       {(state === "expired" || state === "unlimited" || state === "ready") && (
         <p className="muted">
-          Viewing stays blocked until a parent allows it again.
+          Choosing Block viewing keeps this child stopped until a Parent allows access.
         </p>
       )}
       <p className={styles.deviceStatus} role="status">
@@ -2990,12 +3013,6 @@ function SessionTimerCard({
                   : `Give ${duration || "…"} ${duration === 1 ? "minute" : "minutes"}`}
             </button>
           </div>
-          {state === "blocked" && (
-            <p className="muted">
-              Access is stopped by Parent. Removing a time limit won’t unlock
-              this child. Give new time, or add time and allow access.
-            </p>
-          )}
           {status?.access.mode === "daily" && (
             <p className="muted">
               Daily Allowance: {status.access.dailyAllowanceMinutes} min · Next
@@ -3013,17 +3030,6 @@ function SessionTimerCard({
               pause stays in place.
             </p>
           )}
-          <div className={styles.timerActions}>
-            {enabled && (
-              <button
-                className="button-quiet"
-                disabled={busy || !authoritative}
-                onClick={() => control("disable")}
-              >
-                Remove time limit
-              </button>
-            )}{" "}
-          </div>
           <p className="muted">
             Time counts down while video is paused or WatchNest is in the
             background. Parent Pause saves the remaining time.
