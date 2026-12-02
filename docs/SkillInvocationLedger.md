@@ -1,3 +1,7 @@
+# Hosted gate matrix and verified QA destination
+
+Independent read-only auth_scope_review inspected current governance, security disposition and source. Managed email remains a final delivery gate only. Supabase/Vercel guidance, actual Secret form, stage readback and retained CI/visual evidence are mapped in AutonomousQA. Integrated release HOLD.
+
 # Single-branch deletion exception approved · managed identity hold
 
 Supabase and Vercel environment guidance applied. Auth SMTP, team count, function secret metadata, Vercel integration UI, connector access, automation readback and all deployment identities checked. Hosted acceptance BLOCKED before creation.

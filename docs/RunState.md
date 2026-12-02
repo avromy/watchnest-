@@ -1,3 +1,7 @@
+# Hosted gate matrix and verified QA destination
+
+Independent security scope review of d597122 (auth_scope_review). The earlier mail prerequisite was too broad. The live security disposition in docs/IndependentSecurityResume-20260930.md lines 12 and 75 retains live Auth, recovery and revocation. A provider-confirmed synthetic identity is permitted as setup (AutonomousQA). It must then sign in normally. External email delivery is separable for execution and remains open for final recovery acceptance. The empty QA Vercel destination is ready. See [matrix and exact Owner action](builder-3/AutonomousQA.md).
+
 # Single-branch deletion exception approved · managed identity hold
 
 The Founder approved the single pilot as the first unattended deletion target and acknowledged residual billing exposure. No further cleanup-sequencing or budget consent is pending. Precreation inventory under ysukwpeowpcixdzkexky returned zero branches. No branch creation, deletion, QA credential issuance, scheduled deletion or managed tests occurred. No billable resource was initiated in this run. Historical attributable charges remain unknown. See [current binding and mail findings](builder-3/AutonomousQA.md).

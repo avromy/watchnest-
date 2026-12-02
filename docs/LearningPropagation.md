@@ -1,3 +1,7 @@
+# Hosted gate matrix and verified QA destination
+
+Split audited profile recovery from password recovery. Require SMTP only for email assertions. Prepare the empty scoped destination and confirm its immutable ID, scope and hidden-value control before asking for a branch-only transfer.
+
 # Single-branch deletion exception approved · managed identity hold
 
 Check hosted recovery mail eligibility and credential transport together before committing limited branch compute. Local mailbox receipts do not cover managed SMTP. Keep the approved deletion exception distinct from missing mail and secret bindings.
