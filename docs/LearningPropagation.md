@@ -1,3 +1,7 @@
+# Single-branch deletion exception approved · managed identity hold
+
+Check hosted recovery mail eligibility and credential transport together before committing limited branch compute. Local mailbox receipts do not cover managed SMTP. Keep the approved deletion exception distinct from missing mail and secret bindings.
+
 # December 1 · cleanup proof decision
 
 A successful scheduled inventory read demonstrates read access only. Require an actual authorized target or a provider-enforced expiry before certifying unattended teardown. Keep the interactive release decision separate from the scheduled receipt.

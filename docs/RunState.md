@@ -1,3 +1,7 @@
+# Single-branch deletion exception approved · managed identity hold
+
+The Founder approved the single pilot as the first unattended deletion target and acknowledged residual billing exposure. No further cleanup-sequencing or budget consent is pending. Precreation inventory under ysukwpeowpcixdzkexky returned zero branches. No branch creation, deletion, QA credential issuance, scheduled deletion or managed tests occurred. No billable resource was initiated in this run. Historical attributable charges remain unknown. See [current binding and mail findings](builder-3/AutonomousQA.md).
+
 # December 1 · cleanup proof decision
 
 December 1, New York. WN-SCHED-20261125-B completed and its one-time schedule is disabled. It listed zero development branches and never called delete. No existing disposable target has explicit deletion authority. The published Supabase create request has no expiry parameter. Its optional one-hour soft delete requires an existing ID and enabled soft deletion. PR-close cleanup cannot supply a deadline for open PR49. No new inventory probe, creation, deletion or paid pilot was performed. The fresh approval remains conditional and unused in the recovered record. Its 24-hour clock starts at provisioning. Prior pilot billing remains unattributed. See [release recovery](builder-3/AutonomousQA.md) for the pending decision and exact release gates.

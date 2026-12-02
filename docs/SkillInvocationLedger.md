@@ -1,3 +1,7 @@
+# Single-branch deletion exception approved · managed identity hold
+
+Supabase and Vercel environment guidance applied. Auth SMTP, team count, function secret metadata, Vercel integration UI, connector access, automation readback and all deployment identities checked. Hosted acceptance BLOCKED before creation.
+
 # December 1 · cleanup proof decision
 
 Supabase provider reference and cost-control review, scheduled execution receipt readback, GitHub and all four deployment identities reconciled. Scheduled list PASS. Unattended deletion UNVERIFIED. Existing CI and visual gates retained.
