@@ -2473,7 +2473,22 @@ function RequestApproval({
 
 export function Inbox() {
   const { data, act, busy, reload } = useParent();
-  const [sender, setSender] = useState("");
+  const [selectedSender, setSender] = useState("");
+  // Names are presentation only. Keep duplicate labels distinct across reordering.
+  const senderNames = new Map(
+    data.profiles.map((profile) => {
+      const peers = data.profiles
+        .filter((p) => p.display_name === profile.display_name)
+        .map((p) => p.id)
+        .sort();
+      const name =
+        peers.length > 1
+          ? `${profile.display_name} · ${peers.indexOf(profile.id) + 1}`
+          : profile.display_name;
+      return [profile.id, name] as const;
+    }),
+  );
+  const sender = senderNames.has(selectedSender) ? selectedSender : "";
   const all = data.requests.filter((r) => r.status === "pending");
   const pending = all.filter((r) => !sender || r.profile_id === sender);
   const [checked, setChecked] = useState(false);
@@ -2510,7 +2525,7 @@ export function Inbox() {
       <section className="panel">
         <h2>Asked by the children</h2>
         <label>
-          Requested by
+          From
           <select
             className="field"
             value={sender}
@@ -2519,7 +2534,7 @@ export function Inbox() {
             <option value="">All children ({all.length})</option>
             {data.profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.display_name} (
+                {senderNames.get(p.id)} (
                 {all.filter((r) => r.profile_id === p.id).length})
               </option>
             ))}
@@ -2529,11 +2544,8 @@ export function Inbox() {
           pending.map((r) => (
             <article className={styles.request} key={r.id}>
               <p className="eyebrow">
-                {r.display_name ||
-                  data.profiles.find((p) => p.id === r.profile_id)
-                    ?.display_name ||
-                  "Child"}{" "}
-                · {r.kind}
+                {senderNames.get(r.profile_id) || r.display_name || "Child"} ·{" "}
+                {r.kind}
               </p>
               {r.thumbnail_url && (
                 <img
@@ -2807,7 +2819,7 @@ function SessionTimerCard({
           size="small"
         />
         <div>
-          <h2>{profile.display_name}</h2>
+          <h2 id={`timer-child-${profile.id}`}>{profile.display_name}</h2>
           <p className="muted">
             {state === "unlimited"
               ? "No session timer"
@@ -2869,11 +2881,10 @@ function SessionTimerCard({
           <button
             className={styles.endButton}
             disabled={locked}
+            aria-describedby={`timer-child-${profile.id}`}
             onClick={() => control("end")}
           >
-            {state === "active" || state === "paused"
-              ? "End now"
-              : "Block viewing"}
+            End session
           </button>
         )}
         {state === "paused" ? (

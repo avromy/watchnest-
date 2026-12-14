@@ -39,14 +39,15 @@ test("phone timer and sender filter", async ({ page }, info) => {
   ).toBeLessThanOrEqual(320);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/parent/inbox");
-  await page.getByLabel("Requested by").selectOption(profiles[0].id);
+  const from = page.getByRole("combobox", { name: "From", exact: true });
+  await from.selectOption(profiles[0].id);
   await expect(
     page.getByText("No pending requests from this child"),
   ).toBeVisible();
-  await page.getByLabel("Requested by").selectOption(profiles[1].id);
+  await from.selectOption(profiles[1].id);
   await expect(page.getByText("Lego trains")).toBeVisible();
   await page.screenshot({ path: info.outputPath("inbox.png") });
-  await page.getByLabel("Requested by").selectOption("");
+  await from.selectOption("");
   await expect(page.getByText("Lego trains")).toBeVisible();
 });
 test("shared gate removes controls across routes, expiry, reload and restoration", async ({

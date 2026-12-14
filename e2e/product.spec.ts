@@ -319,7 +319,7 @@ test("synthetic UI: Parent phone controls one remote profile timer", async ({ pa
         change.body.duration_minutes === 15,
     ),
   ).toBe(true);
-  await miri.getByRole("button", { name: "End now" }).click();
+  await miri.getByRole("button", { name: "End session" }).click();
   await expect.poll(() =>
     changes.some(
       (change) =>

@@ -1,3 +1,15 @@
+# December 14, 2026 Eastern • Builder 3 Parent wording and sender filter
+
+Continue draft #49 from d40b3a966a78934c6c9d51a5f5e8d12bbf3c9390. GitHub CI and isolated auth succeeded on that predecessor. Its shared-mode, release, rollback and physical test gates below still apply. This update touches Parent presentation, targeted checks and evidence only. No hosted migration, family data, production promotion or landing change.
+
+- “End session” replaces both “Block viewing” and “End now”. The accessible button references its child heading. The existing end command, separate Allow access, explicit restrictions, trusted reset and device rules remain intact. There was no separate confirmation for this action.
+- Requests already filtered pending records by profile_id. The selector now says “From”, starts on “All children” and includes every profile with its pending count. Cards prefer the current profile label by ID. Identical names get matching numbered labels in both places, ordered by profile ID. A missing selection falls back to all. Library attention remains independent.
+- Build, typecheck and targeted lint passed. Nine browser checks passed together, including timer states at widths 390, 768, 1024 and 1440. The tenth passed on the focused rerun described below.
+- Synthetic browser checks with shared mode enabled covered reordered duplicate names, an outdated sender label, topic and video requests, zero counts, return to all, exact dismissed request ID, controls at least 44 pixels tall, accessible End session, the unchanged end command and separate restore. The earlier phone test timed out on an exact nested-label text locator. The corrected test queries the combobox by accessible name and passed separately.
+- [Phone Inbox](../evidence/parent-session/from-390.png) · [Tablet Inbox](../evidence/parent-session/from-820.png) · [Phone Time](../evidence/parent-session/end-390.png) · [Tablet Time](../evidence/parent-session/end-820.png). Rendered fixtures only. Older screenshots below document earlier builds.
+
+---
+
 # December 13, 2026 Eastern • Builder 3 shared iPad candidate
 
 This supersedes earlier shared-iPad and next-test instructions. Keep PR #49 draft. No family or release clearance. Recovered [project authority](https://app.notion.com/p/394584c4f747811f9043eb747e42c91d) and this checkpoint. Before edits the branch and pull head matched 42252acc24ee812e3833d756d7ad80d86942cfca. The stage and all three production aliases below still resolved to their respective December 2 deployments. The stage is historical evidence only. No family sign-ins, family mutations, promotion, Apple configuration or hosted migration in this run.
