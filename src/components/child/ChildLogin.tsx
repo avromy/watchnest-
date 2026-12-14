@@ -12,6 +12,7 @@ export default function ChildLogin() {
   const [selected, setSelected] = useState<Profile | null>(null);
   const [parentMode, setParentMode] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [shared, setShared] = useState(false);
   const [handoff, setHandoff] = useState(false);
   const [parentPinSet, setParentPinSet] = useState(false);
   const [pin, setPin] = useState("");
@@ -61,10 +62,12 @@ export default function ChildLogin() {
         const result = await api<{
           profiles: Profile[];
           parent_pin_set: boolean;
+          shared_viewing?: boolean;
           active_profile_id: string | null;
         }>("/api/auth/device");
         if (cancelled) return;
         setProfiles(result.profiles);
+        setShared(result.shared_viewing === true);
         setParentPinSet(result.parent_pin_set);
         setActiveProfileId(result.active_profile_id ?? null);
         await api("/api/auth/parent-lock", {});
@@ -143,7 +146,9 @@ export default function ChildLogin() {
         <div className="picker-heading">
           <h1 id="picker-title">Who’s watching?</h1>
           <p>
-            Choose your library. A parent helps when it’s someone else’s turn.
+            {shared
+              ? "Choose your library. Switching won’t add time."
+              : "Choose your library. A parent helps when it’s someone else’s turn."}
           </p>
         </div>
         {error && !selected && !parentMode && (
@@ -176,7 +181,7 @@ export default function ChildLogin() {
                 setError("");
                 setPin("");
                 submittedPin.current = "";
-                const needsHandoff = activeProfileId !== profile.id;
+                const needsHandoff = !shared && activeProfileId !== profile.id;
                 setHandoff(needsHandoff);
                 if (needsHandoff && !parentPinSet) {
                   router.push("/login?parent=1");
@@ -196,14 +201,15 @@ export default function ChildLogin() {
                 Open my library <span aria-hidden="true">↗</span>
               </span>
               <span className="profile-lock">
-                {(activeProfileId !== profile.id || profile.pin_enabled) && (
-                  <Icon name="lock" width="15" />
-                )}
-                {activeProfileId !== profile.id
+                {((!shared && activeProfileId !== profile.id) ||
+                  profile.pin_enabled) && <Icon name="lock" width="15" />}
+                {!shared && activeProfileId !== profile.id
                   ? "Parent handoff"
                   : profile.pin_enabled
                     ? "PIN"
-                    : "Selected profile"}
+                    : activeProfileId === profile.id
+                      ? "Selected profile"
+                      : ""}
               </span>
             </button>
           ))}

@@ -1078,3 +1078,8 @@
   display: block;
   margin: 0 auto 16px;
 }
+/* Keep More alongside the two primary choices where space permits. */
+@media(max-width:420px) {
+  .premium-child-library[data-experience-mode="simple"] .library-tools > button,
+  .premium-child-library[data-experience-mode="simple"] .library-more summary {padding-inline:6px;gap:4px}
+}

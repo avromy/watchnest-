@@ -31,7 +31,7 @@ test("custom one-minute grant, validation and explicit daily mode", async ({
       exact: true,
     }),
   });
-  await card.locator("summary").click();
+  await card.getByText("Daily allowance",{exact:true}).click();
   await card.getByLabel("Custom minutes").fill("1");
   const inputBounds = await card.getByLabel("Custom minutes").boundingBox();
   const saveBounds = await card
@@ -70,7 +70,7 @@ test("custom one-minute grant, validation and explicit daily mode", async ({
   await expect(
     card.getByRole("button", { name: "5 min", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await card.getByLabel("Time mode").selectOption("daily");
+  await card.getByLabel("Daily minutes").fill("5");
   await card
     .getByRole("button", { name: "Save 5 min daily allowance", exact: true })
     .click();
@@ -118,7 +118,7 @@ for (const mode of ["once", "daily"] as const) {
     await expect.poll(() => changes
       .filter(change => change.path === "/api/parent/session-timer")
       .map(change => change.body)
-    ).toEqual([{ profile_id: pid, action: "disable" }]);
+    ).toEqual([{ profile_id: pid, action: "disable", expected_revision: 1 }]);
   });
 }
 
@@ -160,7 +160,7 @@ test("turning off a stopped child's timer exposes a separate untimed Allow acces
   await expect(card.getByText("Give Time · one-time session", { exact: true })).toHaveCount(0);
   await allow.click();
   await expect(card.getByText("No session timer", {exact: true})).toBeVisible({timeout: 10_000});
-  expect(actions()).toEqual([{ profile_id: pid, action: "disable" }, { profile_id: pid, action: "resume" }]);
+  expect(actions()).toEqual([{ profile_id: pid, action: "disable", expected_revision: 1 }, { profile_id: pid, action: "resume", expected_revision: 2 }]);
 });
 
 test("each Parent countdown pairs its deadline with its own server snapshot", async ({
@@ -256,10 +256,10 @@ for (const viewport of [
         exact: true,
       }),
     });
-    await card.locator("summary").click();
-    await card.getByLabel("Time mode").selectOption("daily");
+    await card.getByText("Daily allowance",{exact:true}).click();
+    await card.getByLabel("Daily minutes").fill("5");
     await card.getByLabel("Custom minutes").fill("5");
-    await card.locator("summary").click();
+    await card.getByText("Daily allowance",{exact:true}).click();
     for (const value of ["ready", "active", "paused", "blocked", "expired"]) {
       state = value;
       const text =
@@ -303,7 +303,7 @@ for (const viewport of [
       await expect(card.getByLabel("Custom minutes")).toHaveValue("5");
       if (value === "expired") {
         await card
-          .getByRole("button", { name: "Add 5 minutes today", exact: true })
+          .getByRole("button", { name: "Add 5 minutes", exact: true })
           .click();
         await expect
           .poll(() =>
@@ -316,10 +316,10 @@ for (const viewport of [
             ),
           )
           .toBe(true);
-        await expect(card.getByLabel("Time mode")).toHaveValue("daily");
+        await expect(card.getByLabel("Daily minutes")).toHaveValue("5");
       }
     }
-    await card.locator("summary").click();
+    await card.getByText("Daily allowance",{exact:true}).click();
     await expect(card.getByLabel("Custom minutes")).toBeVisible();
     expect(
       await page.evaluate(
@@ -416,7 +416,7 @@ test("one-minute extensions use singular copy while active, paused and blocked",
     state=next;
     await page.goto("/parent/controls");
     const card=page.locator("section.panel").filter({has:page.getByRole("heading",{name:dashboard.profiles[0].display_name,exact:true})});
-    await card.locator("summary").click();
+    await card.getByText("Daily allowance",{exact:true}).click();
     await card.getByLabel("Custom minutes").fill("1");
     await expect(card.getByRole("button",{name:"Add 1 minute",exact:true})).toBeVisible();
     await expect(card.getByText("Add 1 minutes",{exact:true})).toHaveCount(0);

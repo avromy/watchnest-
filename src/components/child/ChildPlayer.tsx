@@ -1,4 +1,6 @@
 "use client";
+import { useContext } from "react";
+import { SharedViewing, Stopped } from "./ViewingBoundary";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -133,6 +135,7 @@ export default function ChildPlayer({ videoId }: { videoId: string }) {
     | "unknown"
   >("unknown");
   const [started, setStarted] = useState(false);
+  const sharedViewing = useContext(SharedViewing);
   const [timeUp, setTimeUp] = useState(false);
   const [timeBlockKind, setTimeBlockKind] = useState<"paused" | "expired">(
     "expired",
@@ -187,6 +190,8 @@ export default function ChildPlayer({ videoId }: { videoId: string }) {
     active.current = false;
     try {
       player.current?.pauseVideo();
+    } catch {}
+    try {
       player.current?.destroy();
     } catch {}
     player.current = null;
@@ -196,7 +201,13 @@ export default function ChildPlayer({ videoId }: { videoId: string }) {
     };
     if (document.fullscreenElement)
       void document.exitFullscreen().catch(() => {});
-    else doc.webkitExitFullscreen?.();
+    else {
+      try {
+        doc.webkitExitFullscreen?.();
+      } catch {
+        /* Already exited */
+      }
+    }
     setTimeUp(true);
     setTimeBlockKind(kind);
     setError("");
@@ -666,14 +677,17 @@ export default function ChildPlayer({ videoId }: { videoId: string }) {
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("pageshow", resume);
     window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pageshow", resume);
       window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
     };
   }, [data, videoId]);
+  if (sharedViewing && timeUp) return <Stopped />;
   return (
     <main id="main-content" tabIndex={-1} className="child-player-shell">
       <header className="child-player-topbar">
@@ -728,7 +742,9 @@ export default function ChildPlayer({ videoId }: { videoId: string }) {
           <p role="alert" className="error">
             {error}
           </p>
-          {(errorKind === "network" || errorKind === "initialization" || errorKind === "unknown") && (
+          {(errorKind === "network" ||
+            errorKind === "initialization" ||
+            errorKind === "unknown") && (
             <button
               className="button button-secondary"
               style={{ marginRight: 12 }}

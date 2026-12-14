@@ -1241,8 +1241,8 @@ export function AddVideos() {
             </p>
             <p className="notice">
               Press Play and confirm this exact video starts before approving
-              it. If Play is missing, reload the player. Leave the
-              video unapproved until it plays.
+              it. If Play is missing, reload the player. Leave the video
+              unapproved until it plays.
             </p>
             <button
               className="button-secondary"
@@ -2473,15 +2473,17 @@ function RequestApproval({
 
 export function Inbox() {
   const { data, act, busy, reload } = useParent();
-  const pending = data.requests.filter((r) => r.status === "pending");
+  const [sender, setSender] = useState("");
+  const all = data.requests.filter((r) => r.status === "pending");
+  const pending = all.filter((r) => !sender || r.profile_id === sender);
   const [checked, setChecked] = useState(false);
   return (
     <>
       <Heading
         eyebrow="Parent inbox"
         title={
-          pending.length
-            ? `${pending.length} ${pending.length === 1 ? "request" : "requests"}`
+          all.length
+            ? `${all.length} ${all.length === 1 ? "request" : "requests"}`
             : data.attention.length
               ? "A library update needs you."
               : "You’re all caught up."
@@ -2507,6 +2509,22 @@ export function Inbox() {
       )}
       <section className="panel">
         <h2>Asked by the children</h2>
+        <label>
+          Requested by
+          <select
+            className="field"
+            value={sender}
+            onChange={(e) => setSender(e.target.value)}
+          >
+            <option value="">All children ({all.length})</option>
+            {data.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name} (
+                {all.filter((r) => r.profile_id === p.id).length})
+              </option>
+            ))}
+          </select>
+        </label>
         {pending.length ? (
           pending.map((r) => (
             <article className={styles.request} key={r.id}>
@@ -2591,7 +2609,9 @@ export function Inbox() {
           ))
         ) : (
           <div className="empty">
-            <h3>All caught up</h3>
+            <h3>
+              {sender ? "No pending requests from this child" : "All caught up"}
+            </h3>
             <p>Requests arrive here when a child uses Ask Parent.</p>
           </div>
         )}
@@ -2646,9 +2666,9 @@ function SessionTimerCard({
   const [duration, setDuration] = useState(
     profile.session_duration_minutes || 20,
   );
-  const [mode, setMode] = useState<"once" | "daily">(
-    profile.session_mode || "once",
-  );
+  const [daily, setDaily] = useState(profile.daily_allowance_minutes || 30);
+  const sending = useRef(false);
+  const [waiting, setWaiting] = useState<number | null>(null);
   const validDuration =
     Number.isInteger(duration) && duration >= 1 && duration <= 240;
   const [clock, setClock] = useState({ monotonic: 0, wall: 0 });
@@ -2745,12 +2765,38 @@ function SessionTimerCard({
                   : "sending latest change"
               }${anyPlayerOpen ? " · player open" : ""}${offlineSuffix}`
             : `No child device is connected · last check-in ${Math.max(1, Math.ceil(latestAge / 60))} min ago${offlineSuffix}`;
-  const control = (action: string, minutes?: number) =>
-    act("/api/parent/session-timer", "POST", {
-      profile_id: profile.id,
-      action,
-      ...(minutes ? { duration_minutes: minutes } : {}),
-    });
+  const locked = busy || !authoritative;
+  const control = async (action: string, minutes?: number) => {
+    if (sending.current || locked) return;
+    sending.current = true;
+    try {
+      if (
+        await act("/api/parent/session-timer", "POST", {
+          profile_id: profile.id,
+          action,
+          expected_revision: revision,
+          ...(minutes ? { duration_minutes: minutes } : {}),
+        })
+      ) {
+        setWaiting(revision);
+        window.setTimeout(
+          () => setWaiting((old) => (old === revision ? null : old)),
+          5000,
+        );
+      }
+    } finally {
+      sending.current = false;
+    }
+  };
+  const adding = state !== "unlimited";
+  const saved = state === "paused" || state === "blocked";
+  const projected = Math.min(
+    status?.access.mode === "daily" && status.access.resetAt
+      ? Date.parse(status.access.resetAt)
+      : Infinity,
+    estimatedServerNow +
+      ((adding ? remainingSeconds : 0) + duration * 60) * 1000,
+  );
   return (
     <section className={`panel ${styles.timerCard}`}>
       <div className={styles.childHeader}>
@@ -2787,133 +2833,72 @@ function SessionTimerCard({
       ) : hasTimeLimit ? (
         <p className={styles.timerMode}>Give Time · one-time session</p>
       ) : null}
+      <details className={styles.connection}>
+        <summary>
+          {statusState === "unavailable"
+            ? "Connection unavailable"
+            : !authoritative
+              ? "Checking connection"
+              : connected.length === 0
+                ? "No recent connection"
+                : connected.length +
+                  " connected · " +
+                  (allConnectedAcknowledged
+                    ? "Update received"
+                    : "Awaiting update")}
+        </summary>
+        <p className="muted">{deviceStatus}</p>
+      </details>
       <div className={styles.timerActions}>
-        {state === "active" ? (
-          <>
+        {state === "blocked" ? (
+          <button
+            className="button-secondary"
+            disabled={
+              locked ||
+              !(
+                status?.access.limitDisabled ||
+                (pausedSeconds || 0) > 0 ||
+                (status?.access.mode === "daily" && !status.access.dailyStarted)
+              )
+            }
+            onClick={() => control("resume")}
+          >
+            Allow access
+          </button>
+        ) : (
+          <button
+            className={styles.endButton}
+            disabled={locked}
+            onClick={() => control("end")}
+          >
+            {state === "active" || state === "paused"
+              ? "End now"
+              : "Block viewing"}
+          </button>
+        )}
+        {state === "paused" ? (
+          <button
+            className="button-secondary"
+            disabled={locked || !remainingSeconds}
+            onClick={() => control("resume")}
+          >
+            Resume
+          </button>
+        ) : (
+          (state === "ready" || state === "active") && (
             <button
-              className={styles.endButton}
-              disabled={busy || !authoritative}
-              onClick={() => control("end")}
-            >
-              End now
-            </button>
-            <button
-              className="button"
-              disabled={busy || !authoritative}
+              className="button-secondary"
+              disabled={locked}
               onClick={() => control("pause")}
             >
               Pause
             </button>
-            <button
-              className="button-secondary"
-              disabled={busy || !authoritative}
-              onClick={() => control("extend", 15)}
-            >
-              Add 15 minutes
-            </button>
-            {duration !== 15 && (
-              <button
-                className="button-secondary"
-                disabled={busy || !authoritative || !validDuration}
-                onClick={() => control("extend", duration)}
-              >
-                Add {duration || "…"} {duration === 1 ? "minute" : "minutes"}
-              </button>
-            )}
-          </>
-        ) : state === "paused" ? (
-          <>
-            <button
-              className={styles.endButton}
-              disabled={busy || !authoritative}
-              onClick={() => control("end")}
-            >
-              End now
-            </button>
-            <button
-              className="button"
-              disabled={busy || !authoritative || remainingSeconds <= 0}
-              onClick={() => control("resume")}
-            >
-              Resume
-            </button>
-            <button
-              className="button-secondary"
-              disabled={busy || !authoritative}
-              onClick={() => control("extend", 15)}
-            >
-              Add 15 minutes
-            </button>
-            {duration !== 15 && (
-              <button
-                className="button-secondary"
-                disabled={busy || !authoritative || !validDuration}
-                onClick={() => control("extend", duration)}
-              >
-                Add {duration || "…"} {duration === 1 ? "minute" : "minutes"}
-              </button>
-            )}
-          </>
-        ) : state === "blocked" ? (
-          <>
-            <button
-              className="button-secondary"
-              disabled={
-                busy ||
-                !authoritative ||
-                !(
-                  status?.access.limitDisabled ||
-                  (pausedSeconds || 0) > 0 ||
-                  (status?.access.mode === "daily" &&
-                    status.access.dailyStarted === false)
-                )
-              }
-              onClick={() => control("resume")}
-            >
-              Allow access
-            </button>
-            <button
-              className="button-secondary"
-              disabled={busy || !authoritative || !validDuration}
-              onClick={() => control("extend", duration)}
-            >
-              Add {duration || "…"} {duration === 1 ? "minute" : "minutes"}
-            </button>
-          </>
-        ) : (
-          <>
-            {state === "expired" && (
-              <button
-                className="button-secondary"
-                disabled={busy || !authoritative || !validDuration}
-                onClick={() => control("extend", duration)}
-              >
-                Add {duration || "…"} {duration === 1 ? "minute" : "minutes"}
-                {status?.access.mode === "daily" ? " today" : ""}
-              </button>
-            )}
-            {state === "ready" && (
-              <button
-                className="button-secondary"
-                disabled={busy || !authoritative}
-                onClick={() => control("pause")}
-              >
-                Pause
-              </button>
-            )}
-            <button
-              className={styles.endButton}
-              disabled={busy || !authoritative}
-              onClick={() => control("end")}
-            >
-              Block viewing
-            </button>
-          </>
+          )
         )}
         {hasTimeLimit && (
           <button
             className="button-secondary"
-            disabled={busy || !authoritative}
+            disabled={locked}
             onClick={() => control("disable")}
           >
             {status?.access.mode === "daily"
@@ -2922,97 +2907,97 @@ function SessionTimerCard({
           </button>
         )}
       </div>
-      {state === "blocked" ? (
+      {state === "blocked" && hasTimeLimit && (
         <p className="muted">
-          {hasTimeLimit
-            ? "Turning off the timer keeps the Parent stop in place. To resume without a timer, turn it off, then choose Allow access."
-            : "The timer is off. Choose Allow access to lift the Parent stop."}
-        </p>
-      ) : status?.access.mode === "daily" ? (
-        <p className="muted">
-          Turning off the daily allowance removes today’s time limit and future renewals.
-        </p>
-      ) : null}
-      {(state === "expired" || state === "unlimited" || state === "ready") && (
-        <p className="muted">
-          Choosing Block viewing keeps this child stopped until a Parent allows access.
+          Turning off the timer keeps the Parent stop in place. To resume
+          without a timer, turn it off, then choose Allow access.
         </p>
       )}
-      <p className={styles.deviceStatus} role="status">
-        <span data-connected={authoritative && connected.length > 0} />
-        {deviceStatus}
-      </p>
+      <div className={styles.timerPresets} aria-label="Quick minutes">
+        {[5, 10, 15, 20, 25, 30].map((m) => (
+          <button
+            type="button"
+            className="button-quiet"
+            key={m}
+            aria-pressed={duration === m}
+            onClick={() => setDuration(m)}
+          >
+            {m} min
+          </button>
+        ))}
+      </div>
+      <label className={styles.customTime}>
+        Custom minutes
+        <input
+          className="field"
+          type="number"
+          inputMode="numeric"
+          min="1"
+          max="240"
+          step="1"
+          value={duration || ""}
+          onChange={(e) => setDuration(Number(e.target.value))}
+          aria-invalid={!validDuration}
+        />
+      </label>
+      {!validDuration ? (
+        <p className="error" role="alert">
+          Enter a whole number from 1 to 240.
+        </p>
+      ) : saved ? (
+        <p className="muted">
+          Added time stays on hold until you{" "}
+          {state === "blocked" ? "allow access" : "resume"}.
+        </p>
+      ) : (
+        authoritative && (
+          <p className="muted">
+            Estimated end ·{" "}
+            {new Date(projected).toLocaleTimeString("en-US", {
+              hour: "numeric",
+              minute: "2-digit",
+              timeZone: "America/New_York",
+              timeZoneName: "short",
+            })}
+          </p>
+        )
+      )}
+      <button
+        className="button"
+        disabled={locked || waiting === revision || !validDuration}
+        onClick={() => control(adding ? "extend" : "start", duration)}
+      >
+        {adding ? "Add" : "Give"} {duration || "…"}{" "}
+        {duration === 1 ? "minute" : "minutes"}
+      </button>
       <details className={styles.timerEditor}>
-        <summary>Give time or set daily allowance</summary>
+        <summary>Daily allowance</summary>
         <div className={styles.timerEditorFields}>
           <label>
-            Time mode
-            <select
-              className="field"
-              value={mode}
-              onChange={(event) =>
-                setMode(event.target.value as "once" | "daily")
-              }
-            >
-              <option value="once">Give Time · one-time</option>
-              <option value="daily">Daily Allowance · renews at 7 AM</option>
-            </select>
-          </label>
-          <p className="muted">
-            {mode === "daily"
-              ? "Renews at 7 AM. Starts when the child opens their library. Unused time doesn’t carry over."
-              : "One-time only. Replaces Daily Allowance and won’t renew tomorrow."}
-          </p>
-          <div className={styles.timerPresets} aria-label="Quick minutes">
-            {[1, 5, 10, 20, 30, 45, 60].map((minutes) => (
-              <button
-                type="button"
-                className="button-quiet"
-                key={minutes}
-                aria-pressed={duration === minutes}
-                onClick={() => setDuration(minutes)}
-              >
-                {minutes} min
-              </button>
-            ))}
-          </div>
-          <label>
-            Custom minutes
+            Daily minutes
             <input
               className="field"
               type="number"
-              inputMode="numeric"
               min="1"
               max="240"
-              step="1"
-              value={duration || ""}
-              onChange={(event) => setDuration(Number(event.target.value))}
-              aria-describedby={`minutes-help-${profile.id}`}
+              inputMode="numeric"
+              value={daily || ""}
+              onChange={(e) => setDaily(Number(e.target.value))}
             />
           </label>
-          <p className="muted" id={`minutes-help-${profile.id}`}>
-            Choose 1–240 whole minutes.
+          <p className="muted">
+            Replaces the current timer. Renews at 7 AM. Starts when the child
+            opens their library. Unused time doesn’t carry over.
           </p>
-          {!validDuration && (
-            <p className="error" role="alert">
-              Enter a whole number from 1 to 240.
-            </p>
-          )}
-          <div className={styles.timerActions}>
-            <button
-              className="button"
-              disabled={busy || statusState !== "ready" || !validDuration}
-              onClick={() =>
-                control(mode === "daily" ? "daily" : "start", duration)
-              }
-            >
-              {mode === "daily"
-                ? `Save ${duration || "…"} min daily allowance`
-                : state === "active" || state === "paused"
-                  ? `Start new ${duration || "…"} min session`
-                  : `Give ${duration || "…"} ${duration === 1 ? "minute" : "minutes"}`}
-            </button>
-          </div>
+          <button
+            className="button-secondary"
+            disabled={
+              locked || !Number.isInteger(daily) || daily < 1 || daily > 240
+            }
+            onClick={() => control("daily", daily)}
+          >
+            Save {daily || "…"} min daily allowance
+          </button>
           {status?.access.mode === "daily" && (
             <p className="muted">
               Daily Allowance: {status.access.dailyAllowanceMinutes} min · Next
@@ -3103,8 +3088,8 @@ export function Controls() {
       </div>
       <p className="muted">
         Remote changes reach a connected child device in a few seconds. If a
-        device is offline, it cannot receive an early End command until it
-        reconnects, but it cannot continue beyond its last confirmed deadline.
+        device is offline, an early stop cannot be confirmed until it
+        reconnects. A receipt confirms the update, not that sound has stopped.
       </p>
       <section className="notice">
         <h2>Using Guided Access</h2>

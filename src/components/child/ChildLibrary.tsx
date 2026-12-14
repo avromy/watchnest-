@@ -1,4 +1,6 @@
 "use client";
+import { useContext } from "react";
+import { SharedViewing, Stopped } from "./ViewingBoundary";
 import Link from "next/link";
 import "./ChildExperience.css";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -139,6 +141,7 @@ export default function ChildLibrary() {
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sharedViewing = useContext(SharedViewing);
   const [sessionAccess, setSessionAccess] = useState<SessionAccess | null>(
     null,
   );
@@ -397,6 +400,7 @@ export default function ChildLibrary() {
     }
   }
 
+  if (sharedViewing && sessionAccess?.allowed === false) return <Stopped />;
   if (!profile)
     return (
       <main
@@ -408,7 +412,10 @@ export default function ChildLibrary() {
           {error ? (
             <>
               <p>{error}</p>
-              <button className="button" onClick={() => window.location.reload()}>
+              <button
+                className="button"
+                onClick={() => window.location.reload()}
+              >
                 Try again
               </button>
               <Link className="button button-secondary" href="/watch">

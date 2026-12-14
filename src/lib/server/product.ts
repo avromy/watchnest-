@@ -28,6 +28,28 @@ import {
   readDiscoveryCandidateToken,
 } from "../discovery-security";
 const id = z.string().uuid();
+const sharedViewing = () => process.env.WATCHNEST_SHARED_IPAD === "1";
+async function deviceWindow(
+  parentId: string,
+  deviceId: string,
+  current?: string,
+) {
+  const result = check(
+    await db().rpc("wn_device_window", {
+      p_parent: parentId,
+      p_device: deviceId,
+      p_current: current ?? null,
+    }),
+  );
+  if (
+    typeof result?.allowed !== "boolean" ||
+    !Number.isFinite(Date.parse(result.serverNow)) ||
+    (result.expiresAt !== null &&
+      !Number.isFinite(Date.parse(result.expiresAt)))
+  )
+    throw new Failure("Unable to verify viewing time.", 503);
+  return result;
+}
 const ids = z.array(id).max(200);
 const text = z.string().trim().min(1).max(200);
 const youtubeId = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
@@ -598,11 +620,14 @@ async function accessView(
   parentId = profile.parent_id,
 ) {
   const resolved = check(
-    await db().rpc("wn_resolve_profile_session", {
-      p_parent: parentId,
-      p_profile: profile.id,
-      p_activate: activate,
-    }),
+    await db().rpc(
+      sharedViewing() ? "wn_shared_resolve" : "wn_resolve_profile_session",
+      {
+        p_parent: parentId,
+        p_profile: profile.id,
+        p_activate: activate,
+      },
+    ),
     "session-resolve",
     "WatchNest could not confirm session time. Please retry.",
   );
@@ -617,10 +642,47 @@ async function accessView(
     })
   )
     throw new Failure(DAILY_TIMEZONE_UNAVAILABLE, 503);
-  return {
+  const access = {
     ...sessionAccess(fresh, Date.parse(resolved.server_now)),
     serverNow: resolved.server_now,
   };
+  if (sharedViewing() && activate && profile.viewingDevice) {
+    const gate = await deviceWindow(
+      parentId,
+      profile.viewingDevice,
+      profile.id,
+    );
+    if (!gate.allowed)
+      return {
+        ...access,
+        serverNow: gate.serverNow,
+        enabled: true,
+        allowed: false,
+        state: "blocked",
+        remainingSeconds: 0,
+      };
+    if (
+      access.allowed &&
+      gate.expiresAt &&
+      (!access.expiresAt ||
+        Date.parse(gate.expiresAt) <= Date.parse(access.expiresAt))
+    ) {
+      return {
+        ...access,
+        serverNow: gate.serverNow,
+        enabled: true,
+        state: "active",
+        expiresAt: gate.expiresAt,
+        remainingSeconds: Math.max(
+          0,
+          Math.ceil(
+            (Date.parse(gate.expiresAt) - Date.parse(gate.serverNow)) / 1000,
+          ),
+        ),
+      };
+    }
+  }
+  return access;
 }
 
 function discoveryCandidateToken(
@@ -996,6 +1058,37 @@ export async function handle(request: globalThis.Request, path: string[]) {
           : { ok: true, message: "Confirm your email, then sign in." },
       );
     }
+    if (route === "viewing-receipt" && method === "POST" && sharedViewing()) {
+      const linked = await device();
+      await limit("viewing-receipt:" + linked.id, 120, 60);
+      const receipts = z
+        .array(z.object({ id, revision: z.number().int().nonnegative() }))
+        .max(200)
+        .parse(body.receipts);
+      // The child can only acknowledge the exact revisions sent to this device.
+      // A receipt is neither a viewing grant nor proof of physical silence.
+      await Promise.all(
+        receipts.map(async (receipt) =>
+          check(
+            await client
+              .from("wn_viewing_links")
+              .update({
+                timer_ack_revision: receipt.revision,
+                timer_last_seen_at: new Date().toISOString(),
+              })
+              .eq("device_id", linked.id)
+              .eq("profile_id", receipt.id)
+              .eq("sent_revision", receipt.revision),
+          ),
+        ),
+      );
+      return reply({ ok: true });
+    }
+    if (route === "viewing-window" && method === "GET" && sharedViewing()) {
+      const linked = await device();
+      await limit("viewing-window:" + linked.id, 120, 60);
+      return reply(await deviceWindow(linked.parent_id, linked.id));
+    }
     if (route === "auth/device" && method === "GET") {
       let linked;
       try {
@@ -1023,6 +1116,9 @@ export async function handle(request: globalThis.Request, path: string[]) {
         profiles: await profileViews(profiles),
         parent_pin_set: Boolean(household.parent_pin_hash),
         active_profile_id: linked.active_profile_id ?? null,
+        ...(sharedViewing() && linked.active_profile_id
+          ? { shared_viewing: true }
+          : {}),
       });
     }
     if (route === "auth/parent-lock" && method === "POST") {
@@ -1168,7 +1264,11 @@ export async function handle(request: globalThis.Request, path: string[]) {
             throw reason;
         }
       }
-      if (linked.active_profile_id !== b.profileId && !parentAuthorized)
+      if (
+        linked.active_profile_id !== b.profileId &&
+        !parentAuthorized &&
+        !(sharedViewing() && linked.active_profile_id)
+      )
         throw new Failure(
           "Ask a parent to open this profile on this device.",
           403,
@@ -1206,21 +1306,29 @@ export async function handle(request: globalThis.Request, path: string[]) {
       }
       const token = opaque();
       const admitted = check(
-        await client.rpc("wn_admit_device_child_session", {
-          p_device: linked.id,
-          p_parent: linked.parent_id,
-          p_parent_authorized: parentAuthorized,
-          p_expected_parent_pin_hash: household.parent_pin_hash ?? null,
-          p_bypass_child_pin: parentAuthorized,
-          p_profile: p.id,
-          p_expected_pin_enabled: p.pin_enabled,
-          p_expected_pin_hash: p.pin_enabled ? p.pin_hash : null,
-          p_token_hash: digest(token),
-          p_expires: new Date(Date.now() + 86400000).toISOString(),
-        }),
+        await client.rpc(
+          sharedViewing() ? "wn_shared_admit" : "wn_admit_device_child_session",
+          {
+            p_device: linked.id,
+            p_parent: linked.parent_id,
+            p_parent_authorized: parentAuthorized,
+            p_expected_parent_pin_hash: household.parent_pin_hash ?? null,
+            p_bypass_child_pin: parentAuthorized,
+            p_profile: p.id,
+            p_expected_pin_enabled: p.pin_enabled,
+            p_expected_pin_hash: p.pin_enabled ? p.pin_hash : null,
+            p_token_hash: digest(token),
+            p_expires: new Date(Date.now() + 86400000).toISOString(),
+          },
+        ),
       );
       if (!admitted)
-        throw new Failure("Profile settings changed. Please try again.", 409);
+        throw new Failure(
+          sharedViewing()
+            ? "This profile is unavailable. Check time or access with Parent."
+            : "Profile settings changed. Please try again.",
+          409,
+        );
       await revokeParentMode();
       await cookie("wn_child", token, 86400);
       await cookie("wn_parent", "", 0);
@@ -1243,6 +1351,22 @@ export async function handle(request: globalThis.Request, path: string[]) {
     if (route.startsWith("child/")) {
       const c = await child();
       await limit("child-actions:" + c.profile.id, 120, 60);
+      if (sharedViewing()) {
+        Object.defineProperty(c.profile, "viewingDevice", {
+          value: c.session.device_id,
+        });
+        if (
+          route !== "child/session-access" &&
+          !(
+            await deviceWindow(
+              c.profile.parent_id,
+              c.session.device_id,
+              c.profile.id,
+            )
+          ).allowed
+        )
+          throw new Failure("Time’s up for now", 403);
+      }
       if (route !== "child/session-access") await metadataMaintenance(client);
       return await childRoute(route, method, body, c, request);
     }
@@ -1541,6 +1665,7 @@ async function parentRoute(
     const b = z
       .object({
         profile_id: id,
+        expected_revision: z.number().int().nonnegative().optional(),
         action: z.enum([
           "start",
           "daily",
@@ -1566,14 +1691,25 @@ async function parentRoute(
         p.timezone || "America/New_York",
       );
     }
+    if (sharedViewing() && b.expected_revision === undefined)
+      throw new Failure("Refresh time controls first.", 409);
     const controlled = check(
-      await client.rpc("wn_control_profile_session_v2", {
-        p_parent: p.id,
-        p_profile: b.profile_id,
-        p_action: b.action,
-        p_minutes: b.duration_minutes ?? null,
-      }),
+      await client.rpc(
+        sharedViewing() ? "wn_shared_control" : "wn_control_profile_session_v2",
+        {
+          ...(sharedViewing() ? { p_expected: b.expected_revision } : {}),
+          p_parent: p.id,
+          p_profile: b.profile_id,
+          p_action: b.action,
+          p_minutes: b.duration_minutes ?? null,
+        },
+      ),
     );
+    if (sharedViewing() && !controlled)
+      throw new Failure(
+        "Time changed. Check the updated time before trying again.",
+        409,
+      );
     return reply({ ok: true, session: controlled });
   }
   if (route === "parent/session-status" && method === "GET") {
@@ -1600,6 +1736,34 @@ async function parentRoute(
             .order("timer_last_seen_at", { ascending: false }),
         )
       : [];
+    if (sharedViewing() && profileIds.length) {
+      const linked = check(
+        await client
+          .from("wn_viewing_links")
+          .select("profile_id,device_id,timer_ack_revision,timer_last_seen_at")
+          .in("profile_id", profileIds),
+      );
+      for (const receipt of linked) {
+        const current = sessions.find(
+          (row: any) =>
+            row.device_id === receipt.device_id &&
+            row.profile_id === receipt.profile_id,
+        );
+        if (!current)
+          sessions.push({ ...receipt, timer_playback_active: false });
+        else if (
+          receipt.timer_last_seen_at &&
+          (!current.timer_last_seen_at ||
+            receipt.timer_last_seen_at > current.timer_last_seen_at)
+        ) {
+          current.timer_last_seen_at = receipt.timer_last_seen_at;
+          current.timer_ack_revision = Math.max(
+            receipt.timer_ack_revision,
+            current.timer_ack_revision,
+          );
+        }
+      }
+    }
     const resolvedProfiles = await Promise.all(
       profiles.map(async (profile: any) => ({
         ...profile,
@@ -2175,11 +2339,12 @@ async function childRoute(
             .object({
               revision: z.number().int().min(0),
               playback_active: z.boolean(),
+              profile_id: id.optional(),
             })
             .parse(body)
         : null;
     const access = await accessView(profile);
-    if (b)
+    if (b && (!b.profile_id || b.profile_id === profile.id))
       check(
         await client.rpc("wn_ack_profile_session", {
           p_session: c.session.id,

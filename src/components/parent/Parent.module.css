@@ -1795,3 +1795,23 @@
     font-size: 0.8rem;
   }
 }
+.timerCard { min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+.timerPresets {grid-template-columns:repeat(3,minmax(0,1fr))}
+.timerPresets > button {border:1px solid var(--wn-border);border-radius:14px;white-space:normal;font-size:1rem;}
+.timerCard .customTime {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.customTime input {width:5.5rem;max-width:44%;font-size:1.1rem;text-align:center}
+.connection {font-size:.91rem;color:var(--wn-muted)}
+.connection summary {cursor:pointer;padding:6px 0}
+.timerCard .timerActions {padding-top:14px;border-top:1px solid var(--wn-border)}
+.timerCard button {white-space:normal; height:auto; overflow-wrap:anywhere;}
+@media(max-width: 420px){
+  .topbar {flex-wrap:wrap}
+  .headerActions {margin-left:auto}
+  .navigation a {white-space:normal;overflow-wrap:anywhere;min-width:0}
+  .timerCard .timerActions {padding-top:0;border-top:none}
+  .timerPresets > button {font-size:.94rem}
+}
+@media(max-width:360px){
+  .navigation {flex-wrap:wrap}
+  .navigation a {flex:1 0 max-content;padding-inline:4px}
+}

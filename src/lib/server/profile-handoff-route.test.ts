@@ -59,7 +59,7 @@ vi.mock("@supabase/supabase-js", () => ({
       }
       return {
         data:
-          name === "wn_admit_device_child_session"
+          name === "wn_admit_device_child_session" || name === "wn_shared_admit"
             ? state.admitResult
             : name === "wn_resolve_profile_session"
                 ? {
@@ -522,4 +522,21 @@ describe("actual route profile handoff enforcement (synthetic Auth/DB)", () => {
     });
     expect(state.updates.some((u) => u.table === "child_sessions")).toBe(false);
   });
+});
+
+describe("shared candidate device switch",()=>{
+ it("allows a recognized sibling without granting parent authority",async()=>{
+   vi.stubEnv("WATCHNEST_SHARED_IPAD","1");
+   expect((await post("auth/child",{profileId:sibling})).status).toBe(200);
+   expect(state.calls.find(c=>c.name==="wn_shared_admit")?.args).toMatchObject({p_parent_authorized:false,p_bypass_child_pin:false,p_profile:sibling});
+ });
+ it("still rejects unbound devices and optional PIN omissions",async()=>{
+   vi.stubEnv("WATCHNEST_SHARED_IPAD","1");
+   state.bound=null;
+   expect((await post("auth/child",{profileId:sibling})).status).toBe(403);
+   state.bound=current;
+   state.childPinEnabled=true;
+   expect((await post("auth/child",{profileId:sibling})).status).toBe(401);
+   expect(state.calls.some(c=>c.name==="wn_shared_admit")).toBe(false);
+ });
 });

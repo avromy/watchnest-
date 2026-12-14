@@ -308,6 +308,7 @@ test("synthetic UI: Parent phone controls one remote profile timer", async ({ pa
   await expect(miri).toContainText(
     "1 child device connected · latest change received · player open · 1 other device offline or unconfirmed",
   );
+  await miri.getByRole("button", { name: "15 min", exact:true }).click();
   await miri.getByRole("button", { name: "Add 15 minutes" }).click();
   await expect.poll(() =>
     changes.some(
