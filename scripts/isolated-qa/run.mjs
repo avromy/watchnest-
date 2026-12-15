@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomInt } from "node:crypto";
 import { readFileSync, unlinkSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
 import { browserRuntime } from "../browser-runtime.mjs";
@@ -41,7 +42,7 @@ assert.equal(sql("select has_function_privilege('anon', p.oid, 'execute') or has
 console.log("PASS fresh synthetic database, RLS and admission grants");
 
 execFileSync("npm", ["run", "build"], { env: appEnv, stdio: "inherit" });
-const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "localhost"], {
+let app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "localhost"], {
   env: appEnv, stdio: "ignore",
 });
 async function readVerificationEmail(previousId) {
@@ -252,6 +253,121 @@ try {
   assert.equal((await call("session")).role, "parent");
   await call("auth/logout", "POST", {});
   console.log("PASS verified recovery email, replacement password and new sign-in");
+  // Reuse only this runner-local disposable database. Restart the same app
+  // with shared mode enabled; the production and ordinary test defaults stay off.
+  const stoppedApp = once(app, "exit");
+  app.kill("SIGTERM");
+  await stoppedApp;
+  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "localhost"], {
+    env: { ...appEnv, WATCHNEST_SHARED_IPAD: "1" }, stdio: "ignore",
+  });
+  await expect.poll(async () => fetch(origin + "/login").then(r => r.status).catch(() => 0), { timeout: 45000 }).toBe(200);
+  await call("auth/parent", "POST", {action:"login", email, password:replacement});
+  for (const display_name of ["QA Shared A", "QA Shared B", "QA Shared C"]) {
+    await call("parent/profiles", "POST", {display_name});
+  }
+  const sharedProfiles = (await call("parent/profiles")).profiles;
+  const [a,b,c] = ["QA Shared A", "QA Shared B", "QA Shared C"].map(name => sharedProfiles.find(p => p.display_name === name).id);
+  const statusFor = async id => (await call("parent/session-status")).profiles.find(p => p.id === id).access;
+  const command = async (id, action, minutes, revision = undefined) => {
+    const expected_revision = revision ?? (await statusFor(id)).revision;
+    return page.request.post(origin + "/api/parent/session-timer", {
+      headers:{Origin:origin}, data:{profile_id:id, action, duration_minutes:minutes, expected_revision},
+    });
+  };
+  const change = async (id, action, minutes) => {
+    const response = await command(id, action, minutes);
+    assert.equal(response.status(), 200, "shared command " + action);
+  };
+  const shared = await browser.newPage({viewport:{width:820,height:1180}});
+  const other = await browser.newPage({viewport:{width:820,height:1180}});
+  for (const target of [shared,other]) {
+    await target.route(req => req.origin !== origin, route => route.abort());
+    await call("auth/parent", "POST", {action:"login", email, password:replacement}, target);
+  }
+  const enter = (target,id,parentPin) => call("auth/child","POST",{profileId:id,parentPin},target);
+  const gate = target => call("viewing-window","GET",undefined,target);
+  const denyChild = async target => {
+    const response = await target.request.get(origin + "/api/child/library");
+    assert.ok([401,403].includes(response.status()), "blocked child library");
+  };
+  await enter(shared,a,pin);
+  await enter(other,c,pin);
+  await change(a,"start",12);
+  const beforeSwitch = await gate(shared);
+  assert.equal(beforeSwitch.allowed,true);
+  assert.ok(beforeSwitch.expiresAt);
+  // Copy pre-switch cookies only inside this isolated browser to model a stale tab/token.
+  const stale = await browser.newContext({storageState:await shared.context().storageState()});
+  const wrongParent = await shared.request.get(origin + "/api/parent/session-status");
+  assert.equal(wrongParent.status(),401);
+  await enter(shared,b);
+  const afterSwitch = await gate(shared);
+  assert.equal(afterSwitch.profileId,b);
+  assert.equal(afterSwitch.expiresAt,beforeSwitch.expiresAt);
+  assert.equal((await shared.request.get(origin + "/api/child/library")).status(),200);
+  assert.equal((await stale.request.get(origin + "/api/child/library")).status(),401);
+  await stale.close();
+  assert.equal((await gate(other)).allowed,true);
+  console.log("PASS shared admission carries deadline across free profile switch and rejects stale child token");
+  const rev = (await statusFor(a)).revision;
+  // Separate requests reach PostgreSQL via ordinary HTTP, using the same prior revision.
+  const race = await Promise.all([command(a,"extend",10,rev),command(a,"extend",10,rev)]);
+  assert.deepEqual(race.map(r=>r.status()).sort(),[200,409]);
+  const extended = await gate(shared);
+  assert.equal(Date.parse(extended.expiresAt)-Date.parse(beforeSwitch.expiresAt),600000);
+  console.log("PASS shared concurrent ten-minute extension applies exactly once");
+  await shared.goto(origin + "/watch/home");
+  await expect(shared.getByRole("heading",{name:"Time’s up for now"})).toHaveCount(0);
+  await change(a,"end");
+  await expect(shared.getByRole("heading",{name:"Time’s up for now"})).toBeVisible({timeout:20000});
+  assert.equal((await gate(shared)).allowed,false);
+  await denyChild(shared);
+  const stoppedRevision = (await statusFor(a)).revision;
+  await expect.poll(async () => {
+    const receipts = (await call("parent/session-status")).profiles.find(p=>p.id===a).devices;
+    return receipts.some(d=>Number(d.timer_ack_revision)===stoppedRevision);
+  }, {timeout:20000}).toBe(true);
+  const deniedSwitch = await shared.request.post(origin + "/api/auth/child",{headers:{Origin:origin},data:{profileId:c}});
+  assert.equal(deniedSwitch.status(),409);
+  await shared.goto(origin + "/watch");
+  await expect(shared.getByRole("heading",{name:"Time’s up for now"})).toBeVisible();
+  assert.equal((await gate(other)).allowed,true);
+  console.log("PASS shared remote end survives picker navigation and leaves separate device allowed");
+  await change(a,"disable");
+  assert.equal((await gate(shared)).allowed,false);
+  await shared.context().setOffline(true);
+  try { await change(a,"resume"); } finally { await shared.context().setOffline(false); }
+  await expect(shared.getByRole("heading",{name:"Time’s up for now"})).toBeHidden({timeout:20000});
+  assert.equal((await gate(shared)).allowed,true);
+  console.log("PASS shared separate authorized restore after reconnect");
+  // Verify the actual PostgreSQL function at the spring/fall DST boundaries.
+  assert.equal(sql("select wn_nightly('2026-03-08 12:00:00+00') = '2026-03-09 03:59:00+00'::timestamptz"),"t");
+  assert.equal(sql("select wn_nightly('2026-11-01 12:00:00+00') = '2026-11-02 04:59:00+00'::timestamptz"),"t");
+  await change(b,"end");
+  assert.equal((await gate(shared)).allowed,false);
+  // Move only a freshly created synthetic stop record across its reset boundary.
+  // This checks late reconciliation without advancing real server time.
+  assert.match(b,/^[0-9a-f-]{36}$/);
+  sql("update public.wn_temporary_limits set release_at=clock_timestamp()-interval '1 second' where profile_id='"+b+"'");
+  assert.equal((await gate(shared)).allowed,true);
+  console.log("PASS shared DST boundaries and synthetic late-reconnect stop release");
+  await change(b,"start",1);
+  const shortWindow = await gate(shared);
+  assert.equal(shortWindow.allowed,true);
+  const untilExpiry = Date.parse(shortWindow.expiresAt)-Date.parse(shortWindow.serverNow);
+  assert.ok(untilExpiry>0 && untilExpiry<=60000);
+  await delay(untilExpiry+1000);
+  await expect(shared.getByRole("heading",{name:"Time’s up for now"})).toBeVisible({timeout:20000});
+  await denyChild(shared);
+  assert.equal((await gate(other)).allowed,true);
+  console.log("PASS shared natural minute expiry and denied library");
+  await call("auth/logout","POST",{},shared);
+  assert.equal((await shared.request.get(origin + "/api/viewing-window")).status(),401);
+  await call("auth/logout","POST",{},other);
+  await call("auth/logout","POST",{});
+  console.log("PASS shared device sign-out removes viewing-window access");
+
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");
