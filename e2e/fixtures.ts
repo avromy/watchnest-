@@ -99,7 +99,11 @@ export async function fixture(
   page: Page,
   role: "parent" | "child",
   mode = "standard",
+  profile = profiles[1],
 ) {
+  const assignedVideos = videos.filter((video) =>
+    video.profile_ids.includes(profile.id),
+  );
   const mutations: { path: string; body: any }[] = [];
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -112,25 +116,46 @@ export async function fixture(
       response = {
         role,
         configured: true,
-        profile: { ...profiles[1], experience_mode: mode },
+        profile: { ...profile, experience_mode: mode },
         parent: { email: "synthetic@example.test", parent_pin_set: true },
       };
     else if (path === "/api/auth/device")
-      response = { profiles, parent_pin_set: true };
+      response = {
+        profiles,
+        parent_pin_set: true,
+        active_profile_id: profiles[0].id,
+      };
     else if (path === "/api/parent/dashboard") response = dashboard;
+    else if (path === "/api/parent/session-status")
+      response = {
+        serverNow: new Date().toISOString(),
+        profiles: profiles.map((profile) => ({
+          ...profile,
+          access: {
+            enabled: false,
+            allowed: true,
+            state: "unlimited",
+            remainingSeconds: null,
+            pausedSeconds: null,
+            revision: 0,
+            expiresAt: null,
+          },
+          devices: [],
+        })),
+      };
     else if (path === "/api/auth/children") response = { profiles };
-    else if (path === "/api/auth/child") response = { profile: profiles[1] };
+    else if (path === "/api/auth/child") response = { profile };
     else if (path === "/api/child/library")
       response = {
-        profile: { ...profiles[1], experience_mode: mode },
-        videos,
-        collections,
+        profile: { ...profile, experience_mode: mode },
+        videos: assignedVideos,
+        collections: assignedVideos.length ? collections : [],
       };
     else if (path === "/api/child/player")
       response = {
-        profile: profiles[1],
-        video: videos[0],
-        next: videos[1],
+        profile,
+        video: assignedVideos[0],
+        next: assignedVideos[1],
         safe_playback_enabled: true,
       };
     else if (path === "/api/child/requests" && method === "GET")
